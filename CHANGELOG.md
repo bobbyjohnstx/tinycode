@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [2.10.1] - 2026-11-30
+
+### Features
+- File prefetch in headless mode — `tinycode run` now injects prefetched files into the system prompt, matching the TUI path (#981)
+- Agent `steps` drives auto-continue — agents like code-reviewer (steps: 7) automatically get nudged to continue when they stop mid-review
+- Gemma-4 thinking tag detection — `<|channel>thought...<channel|>` routed to reasoning instead of consuming output budget
+- Release pipeline — `make release VERSION=vX.Y.Z` handles build, tag, publish, and Homebrew tap update in one atomic run
+- Doctor checks for missing external_directory permission rules (#964)
+
+### Fixes
+- Headless mode now applies agent Temperature, TopP, and MaxOutputTokens (were silently ignored)
+- LM Studio output limit changed from hardcoded 4096 to min(contextLen/2, 16384) — prevents report truncation (#983)
+- Compaction summary uses RoleAssistant to prevent consecutive user messages that break strict Jinja templates (#984)
+- Consecutive same-role messages merged in buildRequest for defensive role-alternation enforcement
+- Empty LLM responses (0 tokens, 0 tool calls) detected and surfaced as errors instead of silent "processor done" (#985)
+- Auto-continue skips nudge when model already produced a full report (>500 chars), preventing repeated output
+- Subagent max iterations raised from 5 to 25
+- vLLM 500 status code handled for thinking_token_budget errors
+- Swarm context clone wires SubagentRunner on the cloned registry
+
+### Benchmark
+- Benchmark script supports `--provider` flag for non-MAAS providers (LM Studio, Ollama)
+- Model names with slashes sanitized for file paths
+- Stale tinycode processes killed between model runs to prevent LM Studio model-swap contamination
+- Grep scoring patterns tuned for broader bug-finding phrasing (hard-coded, format verbs, form actions)
+
 ## [2.10.0] - 2026-11-17
 
 ### Features (Wave 1 — quick wins)
