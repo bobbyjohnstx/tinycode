@@ -333,7 +333,7 @@ func TestHandleSessionRewindMessages_ReturnsUnrestoredPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := fmt.Sprintf(`{"messageID":"m0"}`)
+	body := `{"messageID":"m0"}`
 	req := httptest.NewRequest("POST", "/session/"+sessionID+"/rewind", strings.NewReader(body))
 	w := httptest.NewRecorder()
 	srv.mux.ServeHTTP(w, req)
@@ -390,7 +390,7 @@ func TestHandleSessionRewindMessages_ReadOnlyBashNoUnrestored(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := fmt.Sprintf(`{"messageID":"m0"}`)
+	body := `{"messageID":"m0"}`
 	req := httptest.NewRequest("POST", "/session/"+sessionID+"/rewind", strings.NewReader(body))
 	w := httptest.NewRecorder()
 	srv.mux.ServeHTTP(w, req)
@@ -436,7 +436,7 @@ func TestHandleSessionRewindMessages_UnclassifiableBashShowsUnknown(t *testing.T
 		t.Fatal(err)
 	}
 
-	body := fmt.Sprintf(`{"messageID":"m0"}`)
+	body := `{"messageID":"m0"}`
 	req := httptest.NewRequest("POST", "/session/"+sessionID+"/rewind", strings.NewReader(body))
 	w := httptest.NewRecorder()
 	srv.mux.ServeHTTP(w, req)

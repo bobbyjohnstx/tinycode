@@ -547,13 +547,13 @@ func TestTaskTool_TaskRoundDone_StatusLookupNotBlocked(t *testing.T) {
 
 func TestTaskTool_FollowUpRunningChild_NoDuplicate(t *testing.T) {
 	blocker := make(chan struct{})
-	callCount := 0
+	var callCount atomic.Int32
 	jm := session.NewJobManager()
 	r := NewRegistry(&Context{
 		Directory:  t.TempDir(),
 		JobManager: jm,
 		SubagentRunner: func(ctx context.Context, parentSessionID string, parentDepth int, prompt, agent, directory string, autoApprove bool) (string, error) {
-			callCount++
+			callCount.Add(1)
 			<-blocker
 			return "bg done", nil
 		},
@@ -590,8 +590,8 @@ func TestTaskTool_FollowUpRunningChild_NoDuplicate(t *testing.T) {
 	}
 
 	// Only one runner call should have been made.
-	if callCount != 1 {
-		t.Errorf("expected runner called once, got %d", callCount)
+	if c := callCount.Load(); c != 1 {
+		t.Errorf("expected runner called once, got %d", c)
 	}
 	close(blocker)
 	jm.Wait(jobID)

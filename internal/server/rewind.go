@@ -61,12 +61,6 @@ func isReadOnly(command string) bool {
 	return false
 }
 
-// shellMutationInfo describes a shell mutation detected in a deleted message.
-type shellMutationInfo struct {
-	Paths   []string `json:"paths,omitempty"`
-	Unknown bool     `json:"unknown,omitempty"`
-}
-
 // extractUnrestoredPaths scans messages for bash tool calls and returns
 // paths that may have been written by shell mutations. Commands that are
 // clearly read-only (grep, cat, ls, etc.) are excluded. Unclassifiable

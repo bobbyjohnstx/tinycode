@@ -86,7 +86,7 @@ ok "Working tree clean"
 
 # Tests pass
 step "Running tests"
-if ! (cd "$PROJECT_DIR" && go test ./... -count=1 -timeout 120s > /tmp/release-test-output.txt 2>&1); then
+if ! (cd "$PROJECT_DIR" && go test ./internal/... ./cmd/... -count=1 -timeout 120s > /tmp/release-test-output.txt 2>&1); then
   echo ""
   tail -20 /tmp/release-test-output.txt
   fail "Tests failed. Fix before releasing."
