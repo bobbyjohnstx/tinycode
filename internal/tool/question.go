@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/bobbyjohnstx/tinycode/internal/bus"
 	"github.com/bobbyjohnstx/tinycode/internal/id"
 	"github.com/bobbyjohnstx/tinycode/internal/permission"
 )
@@ -124,13 +125,16 @@ func executeQuestion(ctx context.Context, tc *Context, rawArgs json.RawMessage) 
 		questionItem["options"] = opts
 	}
 
+	replied := tc.Bus.Subscribe("question.replied")
+	rejected := tc.Bus.Subscribe("question.rejected")
+
 	tc.Bus.Publish("question.asked", map[string]any{
 		"id":        questionID,
 		"sessionID": tc.SessionID,
 		"questions": []map[string]any{questionItem},
 	})
 
-	return waitForQuestionReply(ctx, tc, questionID)
+	return waitForQuestionReplyWith(ctx, tc, questionID, replied, rejected)
 }
 
 func executeStructuredQuestions(ctx context.Context, tc *Context, questions []structuredQ) (*ExecuteResult, error) {
@@ -160,19 +164,20 @@ func executeStructuredQuestions(ctx context.Context, tc *Context, questions []st
 		items = append(items, item)
 	}
 
+	replied := tc.Bus.Subscribe("question.replied")
+	rejected := tc.Bus.Subscribe("question.rejected")
+
 	tc.Bus.Publish("question.asked", map[string]any{
 		"id":        questionID,
 		"sessionID": tc.SessionID,
 		"questions": items,
 	})
 
-	return waitForQuestionReply(ctx, tc, questionID)
+	return waitForQuestionReplyWith(ctx, tc, questionID, replied, rejected)
 }
 
-func waitForQuestionReply(ctx context.Context, tc *Context, questionID string) (*ExecuteResult, error) {
-	replied := tc.Bus.Subscribe("question.replied")
+func waitForQuestionReplyWith(ctx context.Context, tc *Context, questionID string, replied, rejected *bus.Subscription) (*ExecuteResult, error) {
 	defer replied.Unsubscribe()
-	rejected := tc.Bus.Subscribe("question.rejected")
 	defer rejected.Unsubscribe()
 
 	askCtx, cancel := context.WithTimeout(ctx, permission.AskTimeout)
