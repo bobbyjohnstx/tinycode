@@ -313,20 +313,26 @@ func captureStdout(t *testing.T) *stdoutCapture {
 	if err != nil {
 		t.Fatalf("creating pipe: %v", err)
 	}
+	stdoutMu.Lock()
 	orig := os.Stdout
 	os.Stdout = w
+	stdoutMu.Unlock()
 	return &stdoutCapture{t: t, origOut: orig, r: r, w: w}
 }
 
 func (c *stdoutCapture) restore() {
+	stdoutMu.Lock()
 	os.Stdout = c.origOut
+	stdoutMu.Unlock()
 	c.w.Close()
 	c.r.Close()
 }
 
 func (c *stdoutCapture) read() string {
 	c.w.Close()
+	stdoutMu.Lock()
 	os.Stdout = c.origOut
+	stdoutMu.Unlock()
 	buf := make([]byte, 64*1024)
 	n, _ := c.r.Read(buf)
 	return string(buf[:n])
