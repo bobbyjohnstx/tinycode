@@ -547,6 +547,7 @@ func TestTaskTool_TaskRoundDone_StatusLookupNotBlocked(t *testing.T) {
 
 func TestTaskTool_FollowUpRunningChild_NoDuplicate(t *testing.T) {
 	blocker := make(chan struct{})
+	started := make(chan struct{}, 1)
 	var callCount atomic.Int32
 	jm := session.NewJobManager()
 	r := NewRegistry(&Context{
@@ -554,6 +555,10 @@ func TestTaskTool_FollowUpRunningChild_NoDuplicate(t *testing.T) {
 		JobManager: jm,
 		SubagentRunner: func(ctx context.Context, parentSessionID string, parentDepth int, prompt, agent, directory string, autoApprove bool) (string, error) {
 			callCount.Add(1)
+			select {
+			case started <- struct{}{}:
+			default:
+			}
 			<-blocker
 			return "bg done", nil
 		},
@@ -571,6 +576,9 @@ func TestTaskTool_FollowUpRunningChild_NoDuplicate(t *testing.T) {
 		t.Fatalf("parse output: %v", err)
 	}
 	jobID, _ := parsed["job_id"].(string)
+
+	// Wait for the background goroutine to start before follow-up.
+	<-started
 
 	// Follow-up with same task_id and a prompt while still running.
 	args2 := json.RawMessage(fmt.Sprintf(`{"description":"follow-up","task_id":"%s","prompt":"more work"}`, jobID))
