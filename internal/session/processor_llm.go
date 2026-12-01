@@ -530,6 +530,18 @@ func messageHasVisibleAnswer(msg *Message) bool {
 	return false
 }
 
+func messageHasReasoning(msg *Message) bool {
+	if msg == nil {
+		return false
+	}
+	for _, part := range msg.Parts {
+		if part.Type == PartReasoning && strings.TrimSpace(part.Text) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Processor) hasToolResult() bool {
 	for _, msg := range p.Messages() {
 		for _, part := range msg.Parts {

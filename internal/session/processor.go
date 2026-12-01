@@ -289,7 +289,7 @@ func (p *Processor) ProcessWithID(ctx context.Context, userMessage, messageID st
 					continue
 				}
 			}
-			if !messageHasVisibleAnswer(assistantMsg) && !hadPriorToolCalls {
+			if !messageHasVisibleAnswer(assistantMsg) && !hadPriorToolCalls && !messageHasReasoning(assistantMsg) {
 				slog.Warn("empty LLM response", "sessionID", p.config.SessionID, "iteration", iteration)
 				p.bus.Publish("session.warning", map[string]any{
 					"sessionID": p.config.SessionID,
