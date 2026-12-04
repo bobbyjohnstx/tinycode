@@ -54,6 +54,7 @@ type Discovery struct {
 	ollamaURL       string
 	vllmURL         string
 	lmStudioURL     string
+	cfgOptions      map[string]map[string]any // provider ID → config options
 	now             func() time.Time
 }
 
@@ -84,6 +85,25 @@ func NewDiscovery(registry *Registry, b *bus.Bus) *Discovery {
 // SetAutoProfile configures GPU-aware auto-profiling for Ollama models.
 func (d *Discovery) SetAutoProfile(cfg *AutoProfileConfig) {
 	d.autoProfile = cfg
+}
+
+// SetProviderOptions stores per-provider config options (e.g. apiKey) so they
+// can be included when registering discovered providers.
+func (d *Discovery) SetProviderOptions(providerID string, opts map[string]any) {
+	if d.cfgOptions == nil {
+		d.cfgOptions = make(map[string]map[string]any)
+	}
+	d.cfgOptions[providerID] = opts
+}
+
+// providerOptions returns the config options for a provider, or an empty map.
+func (d *Discovery) providerOptions(providerID string) map[string]any {
+	if d.cfgOptions != nil {
+		if opts, ok := d.cfgOptions[providerID]; ok {
+			return opts
+		}
+	}
+	return map[string]any{}
 }
 
 // Start begins background polling for local providers.
@@ -436,8 +456,8 @@ func (d *Discovery) discoverVLLM(ctx context.Context, baseURL string) {
 		ID:      "vllm",
 		Name:    "vLLM",
 		Source:  "custom",
-		Env:     []string{},
-		Options: map[string]any{},
+		Env:     []string{"MAAS_API_KEY", "VLLM_API_KEY"},
+		Options: d.providerOptions("vllm"),
 		Models:  models,
 	})
 

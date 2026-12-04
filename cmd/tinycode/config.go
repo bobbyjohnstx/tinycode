@@ -551,6 +551,14 @@ func startDiscovery(ctx context.Context, reg *provider.Registry, b *bus.Bus, cfg
 	// provider.<name>.options.contextLength overrides the API-reported (or inferred) value.
 	applyConfigContextLengths(cfg, reg)
 
+	// Forward config options (apiKey, etc.) to discovery so they're included
+	// when registering providers.
+	for provID, pc := range cfg.Provider {
+		if pc.Options != nil {
+			disc.SetProviderOptions(provID, pc.Options)
+		}
+	}
+
 	disc.Start(ctx, ollamaURL, vllmURL, lmStudioURL)
 
 	apiKey := os.Getenv("OPENROUTER_API_KEY")

@@ -206,7 +206,24 @@ with open(cfg_path) as f:
     text = f.read()
 text = re.sub(r'//.*\$', '', text, flags=re.MULTILINE)
 cfg = json.loads(text)
-cfg.setdefault('provider', {}).setdefault('vllm', {}).setdefault('options', {})['baseURL'] = vllm_url
+opts = cfg.setdefault('provider', {}).setdefault('vllm', {}).setdefault('options', {})
+opts['baseURL'] = vllm_url
+# Carry API key from global config if not already set in project config.
+import os, pathlib
+if 'apiKey' not in opts:
+    global_path = pathlib.Path.home() / '.config' / 'tinycode' / 'tinycode.jsonc'
+    if global_path.exists():
+        try:
+            gt = re.sub(r'//.*$', '', global_path.read_text(), flags=re.MULTILINE)
+            gc = json.loads(gt)
+            gk = gc.get('provider', {}).get('vllm', {}).get('options', {}).get('apiKey', '')
+            if gk:
+                opts['apiKey'] = gk
+        except Exception:
+            pass
+    env_key = os.environ.get('MAAS_API_KEY', '')
+    if env_key and 'apiKey' not in opts:
+        opts['apiKey'] = env_key
 with open(cfg_path, 'w') as f:
     json.dump(cfg, f, indent=2)
 " "$demo_config" "$vllm_host" 2>/dev/null || true
