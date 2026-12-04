@@ -71,13 +71,13 @@ with this trailer (after the `Co-authored-by:` trailer):
 
 ## Pitfalls
 
-Things that break silently if you guess wrong.
+Things that break silently if you guess wrong. Contracts that look like cleanup and must stay are in [docs/leave-these-alone.md](docs/leave-these-alone.md).
 
 - **`earlyinit` import**: `cmd/tinycode/main.go` must keep the blank import `_ "github.com/bobbyjohnstx/tinycode/internal/earlyinit"`, and that import must appear before any TUI package import. It sets lipgloss dark-background defaults before TUI packages initialize. Removing it, or importing a TUI package ahead of it, breaks all TUI colors with no error. It currently follows the standard-library imports. It is not `_ "internal/earlyinit"`.
 - **Plugin JSON-RPC field is `"args"`, not `"arguments"`**: `pkg/plugin/protocol.go` uses `json:"args"`. Sending `"arguments"` silently zero-values the struct — the tool runs with empty params.
 - **`defaultAutoContinueMax = 0` is intentional**: The agent does not auto-continue by default. Setting this to a positive number enables unsupervised agent loops that burn tokens and run tools without consent.
 - **`SetWorking(true)` return value must be propagated**: `StatusBar.SetWorking()` returns a `tea.Cmd` that drives the spinner tick chain. Discarding it freezes the spinner — the UI appears hung.
-- **Config file 3-name fallback**: Config loading tries `tinycode.jsonc` → `tinycode.json` → `config.json` in each directory. Only checking one name silently ignores user config.
+- **Config file names**: The global file tries `tinycode.jsonc`, then `tinycode.json`, then `config.json`. The project walk loads `tinycode.jsonc` and `tinycode.json` at the directory and under `.tinycode/` only. Keep the global three-name fallback. See [docs/leave-these-alone.md](docs/leave-these-alone.md).
 - **`internal/static/dist/` is committed, not gitignored**: The `//go:embed dist/*` directive in `internal/static/static.go` requires these files at compile time. Deleting them as build artifacts breaks `go build`. After changing `packages/app` (or other embed inputs), run `make embed-webapp` and commit `internal/static/dist` — CI fails on drift.
 - **`LSPConfig` accepts both forms**: `"lsp": true` (boolean shorthand) and `"lsp": { "enabled": true, ... }` (struct). Always expecting an object breaks boolean-shorthand users.
 - **SQLite is pure Go (`modernc.org/sqlite`), not cgo**: No C toolchain needed. Setting `CGO_ENABLED=1` or switching to `mattn/go-sqlite3` breaks cross-compilation.

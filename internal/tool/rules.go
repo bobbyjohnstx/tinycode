@@ -31,6 +31,19 @@ func NewSafeScopedRules(rules []ScopedRule) *SafeScopedRules {
 	}
 }
 
+// Clone returns a deep copy of the SafeScopedRules.
+func (s *SafeScopedRules) Clone() *SafeScopedRules {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rules := make([]ScopedRule, len(s.rules))
+	copy(rules, s.rules)
+	attached := make(map[string]bool, len(s.attached))
+	for k, v := range s.attached {
+		attached[k] = v
+	}
+	return &SafeScopedRules{rules: rules, attached: attached}
+}
+
 // ClearAttached resets the attached set so rules can be re-discovered
 // after compaction drops the tool results that contained them.
 func (s *SafeScopedRules) ClearAttached() {

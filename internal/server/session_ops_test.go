@@ -216,6 +216,26 @@ func TestBuildCompactionConfig_IgnoresZeroMaxMessages(t *testing.T) {
 	}
 }
 
+func TestBuildCompactionConfig_AppliesAutoFalse(t *testing.T) {
+	b := bus.New()
+	defer b.Close()
+	db := testDB(t)
+	reg := provider.NewRegistry()
+
+	autoFalse := false
+	appCfg := &config.Info{
+		Compaction: &config.CompactionConfig{
+			Auto: &autoFalse,
+		},
+	}
+	sm := NewSessionManager(b, reg, db, t.TempDir(), nil, nil, nil, nil, appCfg, nil)
+
+	cfg := sm.buildCompactionConfig()
+	if cfg.Auto {
+		t.Error("expected Auto=false when config overrides to false")
+	}
+}
+
 func newToolRegistry(t *testing.T, b *bus.Bus) *tool.Registry {
 	t.Helper()
 	return tool.NewRegistry(&tool.Context{
@@ -685,5 +705,65 @@ func TestPersistPromptResult_AddUsageSoftFail(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].ID != "msg_1" {
 		t.Fatalf("expected new message persisted despite AddUsage failure, got %+v", got)
+	}
+}
+
+func TestProcessPrompt_AgentStepsDoNotAffectAutoContinue(t *testing.T) {
+	// Regression: agent Steps must NOT be copied into AutoContinueMax.
+	// AutoContinueMax is determined solely by experimental.auto_continue config.
+	// See docs/leave-these-alone.md: "defaultAutoContinueMax stays 0".
+	b := bus.New()
+	defer b.Close()
+	db := testDB(t)
+	provReg := provider.NewRegistry()
+	provReg.Register(&provider.Info{
+		ID:   "test-provider",
+		Name: "Test",
+		Models: map[string]*provider.Model{
+			"test-model": {
+				ID:         "test-model",
+				ProviderID: "test-provider",
+				Name:       "Test Model",
+				Limit:      provider.ModelLimit{Context: 100000, Output: 4096},
+			},
+		},
+	})
+
+	agentReg := agent.NewRegistry()
+	agentReg.LoadDefaults(nil, nil)
+	steps := 5
+	agentReg.ApplyConfigOverrides(map[string]agent.ConfigOverride{
+		"build": {Steps: &steps},
+	}, nil, nil)
+
+	toolReg := newToolRegistry(t, b)
+
+	// No experimental config: AutoContinueMax should be 0.
+	sm := NewSessionManager(b, provReg, db, t.TempDir(), toolReg, nil, agentReg, nil, nil, nil)
+	mock := &mockLLMClient{}
+	sm.SetClientFactory(func(_ *provider.Model) llm.Client { return mock })
+
+	store := session.NewStore(db)
+	info, err := store.Create(session.CreateInput{ProjectID: "proj-steps", Directory: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan struct{})
+	sm.processPrompt(context.Background(), PromptInput{
+		SessionID: info.ID,
+		Agent:     "build",
+		Model:     &promptModel{ProviderID: "test-provider", ModelID: "test-model"},
+		Parts:     []PromptPart{{Type: "text", Text: "hello"}},
+	}, done)
+	<-done
+
+	// With AutoContinueMax=0, the processor should not auto-continue.
+	// If the old bug was present (AutoContinueMax=Steps=5), it would try
+	// to continue even when the model stops with "stop". The mock returns
+	// a plain text response with finish_reason=stop. With AutoContinueMax=0
+	// only one LLM call is made.
+	if mock.callCount() != 1 {
+		t.Fatalf("expected exactly 1 LLM call (no auto-continue), got %d", mock.callCount())
 	}
 }

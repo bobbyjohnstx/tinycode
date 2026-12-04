@@ -233,6 +233,10 @@ No external router library -- the HTTP server uses standard `net/http` with a cu
 
 ---
 
+## Load-bearing contracts
+
+Behavior that looks unused and must stay is listed in [leave-these-alone.md](leave-these-alone.md): auto-continue default 0, share and PTY clamped off, plugin `args`, `earlyinit`, LSP boolean shorthand, empty default permissions, writable roots before auto-approve, pure-Go SQLite, `safego.Go`, and the plugin/shutdown timeouts.
+
 ## Design Decisions
 
 **Why Go.** Single statically-linked binary with no runtime dependencies. Cross-compiles to 5 platforms from a single machine. Fast startup, low memory footprint. The previous TypeScript version required Bun or Node.js at runtime.

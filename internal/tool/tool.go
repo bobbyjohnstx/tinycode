@@ -65,6 +65,17 @@ func (s *SafeReadFiles) Has(path string) bool {
 	return s.files[path]
 }
 
+// Clone returns a deep copy of the SafeReadFiles.
+func (s *SafeReadFiles) Clone() *SafeReadFiles {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := make(map[string]bool, len(s.files))
+	for k, v := range s.files {
+		cp[k] = v
+	}
+	return &SafeReadFiles{files: cp}
+}
+
 // Clear removes all entries from the set. Used to reset the image dedup
 // cache after compaction drops image parts from the message window.
 func (s *SafeReadFiles) Clear() {
@@ -119,6 +130,17 @@ func (s *SafeNotepad) Len() int {
 	return len(s.notes)
 }
 
+// Clone returns a deep copy of the SafeNotepad.
+func (s *SafeNotepad) Clone() *SafeNotepad {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := make(map[string]string, len(s.notes))
+	for k, v := range s.notes {
+		cp[k] = v
+	}
+	return &SafeNotepad{notes: cp}
+}
+
 // SafeFindings is a mutex-protected slice of code review findings.
 // Safe for concurrent access across Context copies.
 type SafeFindings struct {
@@ -148,6 +170,15 @@ func (s *SafeFindings) Len() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.findings)
+}
+
+// Clone returns a deep copy of the SafeFindings.
+func (s *SafeFindings) Clone() *SafeFindings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := make([]Finding, len(s.findings))
+	copy(cp, s.findings)
+	return &SafeFindings{findings: cp}
 }
 
 // SafeWritableRoots is a mutex-protected list of directory paths the model
@@ -237,6 +268,15 @@ func (s *SafeWritableRoots) List() []string {
 	return cp
 }
 
+// Clone returns a deep copy of the SafeWritableRoots.
+func (s *SafeWritableRoots) Clone() *SafeWritableRoots {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := make([]string, len(s.roots))
+	copy(cp, s.roots)
+	return &SafeWritableRoots{roots: cp}
+}
+
 type Context struct {
 	SessionID      string
 	Directory      string
@@ -284,6 +324,37 @@ func askToolRef(tc *Context) *permission.ToolRef {
 // shared across copies so mutations propagate.
 func (c Context) clone() Context {
 	return c
+}
+
+// ForSession returns a copy of the Context with deep-copied session-scoped
+// fields. Process-wide fields (Bus, DB, Perms, etc.) remain shared.
+func (c Context) ForSession() Context {
+	cp := c
+	if c.Notepad != nil {
+		cp.Notepad = c.Notepad.Clone()
+	}
+	if c.ReadFiles != nil {
+		cp.ReadFiles = c.ReadFiles.Clone()
+	}
+	if c.ReadImages != nil {
+		cp.ReadImages = c.ReadImages.Clone()
+	}
+	if c.DiscoveredInstructions != nil {
+		cp.DiscoveredInstructions = c.DiscoveredInstructions.Clone()
+	}
+	if c.Findings != nil {
+		cp.Findings = c.Findings.Clone()
+	}
+	if c.ScopedRules != nil {
+		cp.ScopedRules = c.ScopedRules.Clone()
+	}
+	if c.AgentSwitch != nil {
+		cp.AgentSwitch = c.AgentSwitch.Clone()
+	}
+	if c.WritableRoots != nil {
+		cp.WritableRoots = c.WritableRoots.Clone()
+	}
+	return cp
 }
 
 type Def struct {
@@ -793,8 +864,8 @@ func (r *Registry) WithOnlyTools(names ...string) *Registry {
 }
 
 // Snapshot returns a shallow copy of the Registry with independent maps and
-// slices. The copy shares *Def pointers but mutations to the copy's
-// maps/slices do not affect the original, making it safe for concurrent use.
+// slices. Session-scoped Context fields (Notepad, ReadFiles, Findings, etc.)
+// are deep-copied so concurrent sessions don't cross-contaminate.
 func (r *Registry) Snapshot() *Registry {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -810,11 +881,17 @@ func (r *Registry) Snapshot() *Registry {
 		disabled[k] = v
 	}
 
+	var sessionCtx *Context
+	if r.ctx != nil {
+		cp := r.ctx.ForSession()
+		sessionCtx = &cp
+	}
+
 	return &Registry{
 		tools:          tools,
 		order:          order,
 		disabled:       disabled,
-		ctx:            r.ctx,
+		ctx:            sessionCtx,
 		activated:      r.activated,
 		deferralActive: r.deferralActive,
 	}

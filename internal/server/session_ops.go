@@ -440,10 +440,6 @@ func (sm *SessionManager) processPrompt(ctx context.Context, input PromptInput, 
 	if agentMaxTokens != nil {
 		procCfg.MaxTokens = agentMaxTokens
 	}
-	if agentInfo != nil && agentInfo.Steps != nil && *agentInfo.Steps > procCfg.AutoContinueMax {
-		procCfg.AutoContinueMax = *agentInfo.Steps
-	}
-
 	// Set agent-scoped hooks on the shell hook runner.
 	if sm.shellHookRunner != nil && agentInfo != nil && len(agentInfo.Hooks) > 0 {
 		sm.shellHookRunner.SetAgentHooks(agentInfo.Hooks, agentInfo.Name)

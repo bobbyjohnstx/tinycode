@@ -60,6 +60,7 @@ var (
 )
 
 type CompactionConfig struct {
+	Auto             bool // true = proactive compaction enabled (default)
 	MaskObservations bool
 	MinPreserve      int
 	MaxPreserve      int
@@ -106,6 +107,7 @@ func compactionOutputReserve(contextLen, outputLimit int) int {
 
 func DefaultCompactionConfig() CompactionConfig {
 	return CompactionConfig{
+		Auto:             true,
 		MaskObservations: true,
 		MinPreserve:      MinPreserveRecentTokens,
 		MaxPreserve:      MaxPreserveRecentTokens,

@@ -213,6 +213,9 @@ func (sm *SessionManager) resolveAgentLLMParams(agentInfo *agent.Info) (temp, to
 func (sm *SessionManager) buildCompactionConfig() session.CompactionConfig {
 	compactionCfg := session.DefaultCompactionConfig()
 	if sm.cfg != nil && sm.cfg.Compaction != nil {
+		if sm.cfg.Compaction.Auto != nil {
+			compactionCfg.Auto = *sm.cfg.Compaction.Auto
+		}
 		if sm.cfg.Compaction.MaskObservations != nil {
 			compactionCfg.MaskObservations = *sm.cfg.Compaction.MaskObservations
 		}

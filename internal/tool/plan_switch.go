@@ -42,6 +42,13 @@ func (s *SafeAgentSwitch) Take() (string, bool) {
 	return target, true
 }
 
+// Clone returns a deep copy of the SafeAgentSwitch.
+func (s *SafeAgentSwitch) Clone() *SafeAgentSwitch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return &SafeAgentSwitch{target: s.target, has: s.has}
+}
+
 // TakePendingAgentSwitch returns the agent name requested by a recently
 // approved plan_enter/plan_exit tool call, if any, clearing the pending
 // request. Implements the session package's AgentSwitcher interface.

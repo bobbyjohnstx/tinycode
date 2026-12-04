@@ -1371,6 +1371,7 @@ func TestCheckCompaction_ForcesWhenEstimatorKeepsHistory(t *testing.T) {
 		SessionID: "ses_force",
 		Model:     &provider.Model{ID: "test-model", Limit: provider.ModelLimit{Context: 10000, Output: 1024}},
 		Compaction: CompactionConfig{
+			Auto:        true,
 			MaxPreserve: MaxPreserveRecentTokens,
 			MaxMessages: 0,
 		},
@@ -1407,6 +1408,7 @@ func TestCheckCompaction_StopsWhenForcedSummaryEmpty(t *testing.T) {
 		SessionID: "ses_force_empty",
 		Model:     &provider.Model{ID: "test-model", Limit: provider.ModelLimit{Context: 10000, Output: 1024}},
 		Compaction: CompactionConfig{
+			Auto:        true,
 			MaxPreserve: MaxPreserveRecentTokens,
 			MaxMessages: 0,
 		},
@@ -1438,6 +1440,7 @@ func TestProcess_CompactionErrorKeepsAssistantMessage(t *testing.T) {
 		SessionID: "ses_keep_asst",
 		Model:     &provider.Model{ID: "test-model", Limit: provider.ModelLimit{Context: 10000, Output: 1024}},
 		Compaction: CompactionConfig{
+			Auto:        true,
 			MaxPreserve: MaxPreserveRecentTokens,
 			MaxMessages: 0,
 		},

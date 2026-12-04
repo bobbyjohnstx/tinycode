@@ -96,8 +96,8 @@ func initDependencies() (*bus.Bus, *storage.DB, *config.Info) {
 	dir, _ := os.Getwd()
 	cfg, err := config.Load(dir)
 	if err != nil {
-		slog.Warn("failed to load config", "error", err)
-		cfg = &config.Info{}
+		fmt.Fprintf(os.Stderr, "fatal: %v\n", err)
+		os.Exit(1)
 	}
 
 	return b, db, cfg

@@ -148,7 +148,7 @@ func (p *Processor) handleLLMError(ctx context.Context, err error, totalUsage To
 // checkCompaction runs proactive overflow detection and message-count compaction.
 // A trigger that cannot shrink the history stops the processor.
 func (p *Processor) checkCompaction(ctx context.Context, usage TokenUsage) error {
-	if p.config.Model != nil && p.config.Model.Limit.Context > 0 && usage.Input > 0 {
+	if p.config.Compaction.Auto && p.config.Model != nil && p.config.Model.Limit.Context > 0 && usage.Input > 0 {
 		outputReserve := compactionOutputReserve(p.config.Model.Limit.Context, p.config.Model.Limit.Output)
 		threshold := p.config.Model.Limit.Context - outputReserve
 		if threshold > 0 {

@@ -1017,3 +1017,116 @@ func TestExecuteShell_WorkdirIsFile(t *testing.T) {
 		t.Errorf("expected 'is not a directory' in output, got %q", result.Output)
 	}
 }
+
+func TestShellMutation_InsideWritableRoots(t *testing.T) {
+	dir := t.TempDir()
+	tc := &Context{
+		Directory:     dir,
+		WritableRoots: NewSafeWritableRoots(dir),
+		ReadFiles:     NewSafeReadFiles(),
+	}
+
+	// Write to a file inside the writable root — should proceed without permission.
+	raw := json.RawMessage(`{"command":"echo test > inside.txt"}`)
+	result, err := executeShell(context.Background(), tc, raw)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.IsError {
+		t.Fatalf("expected command inside writable roots to succeed, got: %s", result.Output)
+	}
+}
+
+func TestShellMutation_OutsideWritableRoots_Denied(t *testing.T) {
+	dir := t.TempDir()
+	tc := &Context{
+		Directory:     dir,
+		WritableRoots: NewSafeWritableRoots(dir),
+		ReadFiles:     NewSafeReadFiles(),
+		// No Perms — should deny when path is outside roots.
+	}
+
+	raw := json.RawMessage(`{"command":"echo test > /tmp/outside_roots_test.txt"}`)
+	result, err := executeShell(context.Background(), tc, raw)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !result.IsError {
+		t.Fatal("expected denial for shell write outside writable roots")
+	}
+	if !strings.Contains(result.Output, "outside writable roots") {
+		t.Errorf("expected 'outside writable roots' in output, got %q", result.Output)
+	}
+}
+
+func TestShellMutation_OutsideWritableRoots_Allowed(t *testing.T) {
+	b := bus.New()
+	defer b.Close()
+	perms := permission.NewService(b)
+	perms.SetHasResponder(true)
+	defer perms.Close()
+
+	dir := t.TempDir()
+	tc := &Context{
+		Directory:     dir,
+		WritableRoots: NewSafeWritableRoots(dir),
+		ReadFiles:     NewSafeReadFiles(),
+		Bus:           b,
+		Perms:         perms,
+		Ruleset: permission.Ruleset{
+			{Permission: "shell", Pattern: "*", Action: permission.ActionAllow},
+			{Permission: "destructive-shell", Pattern: "*", Action: permission.ActionAllow},
+		},
+	}
+
+	// Write outside roots — should be allowed by the destructive-shell rule.
+	raw := json.RawMessage(`{"command":"echo test > /tmp/allowed_outside.txt"}`)
+	result, err := executeShell(context.Background(), tc, raw)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.IsError {
+		t.Fatalf("expected command to be allowed by permission rule, got: %s", result.Output)
+	}
+}
+
+func TestShellMutation_UnknownPaths_FallThrough(t *testing.T) {
+	dir := t.TempDir()
+	tc := &Context{
+		Directory:     dir,
+		WritableRoots: NewSafeWritableRoots(dir),
+		ReadFiles:     NewSafeReadFiles(),
+	}
+
+	// Subshell expansion produces "unknown" path — should NOT trigger writable roots check.
+	// ClassifyMutation returns "unknown" for $(cmd), which falls through.
+	raw := json.RawMessage(`{"command":"echo test > $(echo /dev/null)"}`)
+	result, err := executeShell(context.Background(), tc, raw)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// The command should proceed (unknown paths skip writable-roots check).
+	// It may fail for other reasons (destructive check), but NOT for writable roots.
+	if result.IsError && strings.Contains(result.Output, "outside writable roots") {
+		t.Errorf("unknown paths should not trigger writable roots check, got: %s", result.Output)
+	}
+}
+
+func TestShellMutation_NilWritableRoots_NoCheck(t *testing.T) {
+	dir := t.TempDir()
+	tc := &Context{
+		Directory:     dir,
+		WritableRoots: nil, // no roots configured
+		ReadFiles:     NewSafeReadFiles(),
+	}
+
+	raw := json.RawMessage(`{"command":"echo test > /tmp/nil_roots_test.txt"}`)
+	result, err := executeShell(context.Background(), tc, raw)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// No writable roots check should fire — command proceeds normally.
+	if result.IsError && strings.Contains(result.Output, "outside writable roots") {
+		t.Errorf("nil WritableRoots should skip check, got: %s", result.Output)
+	}
+}

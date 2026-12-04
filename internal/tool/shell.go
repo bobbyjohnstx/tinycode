@@ -286,10 +286,48 @@ func executeShell(ctx context.Context, tc *Context, rawArgs json.RawMessage) (*E
 
 	// Mutation check: best-effort heuristic for file-writing commands.
 	// Records destination paths on the result metadata for rewind tracking (#971).
-	// No separate permission ask — the registry-level shell permission already covers it.
+	// When WritableRoots is configured, concrete paths outside the roots
+	// require destructive-shell permission before execution.
 	var mutationPaths []string
 	if isMut, mPaths := ClassifyMutation(args.Command); isMut {
 		mutationPaths = mPaths
+
+		if tc.WritableRoots != nil {
+			for _, p := range mPaths {
+				if p == "unknown" {
+					continue // handled by existing destructive-shell permission
+				}
+				absPath := p
+				if !filepath.IsAbs(p) {
+					absPath = filepath.Join(workdir, p)
+				}
+				if !tc.WritableRoots.Contains(absPath) {
+					if tc.Perms != nil {
+						_, askErr := tc.Perms.Ask(ctx, permission.AskInput{
+							SessionID:  tc.SessionID,
+							Permission: "destructive-shell",
+							Patterns:   []string{args.Command},
+							Metadata: map[string]any{
+								"command": args.Command,
+								"path":    absPath,
+								"reason":  "shell write outside writable roots",
+							},
+							Ruleset: tc.Ruleset,
+							Tool:    askToolRef(tc),
+						})
+						if askErr != nil {
+							return &ExecuteResult{Output: askErr.Error(), IsError: true}, nil
+						}
+					} else {
+						return &ExecuteResult{
+							Output:  fmt.Sprintf("denied: shell write to %s is outside writable roots", absPath),
+							IsError: true,
+						}, nil
+					}
+					break // one prompt covers the whole command
+				}
+			}
+		}
 	}
 
 	// Background mode: delegate to MonitorManager immediately.
