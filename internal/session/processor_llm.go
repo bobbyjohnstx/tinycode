@@ -102,6 +102,22 @@ func (p *Processor) callLLM(ctx context.Context) (*Message, *TokenUsage, error) 
 			return nil, nil, err
 		}
 
+		// Some vLLM models return HTTP 200 with an empty stream when
+		// thinking_token_budget is unsupported, instead of a 400 error.
+		// Detect and retry without the budget.
+		if p.isVLLM() && req.ThinkingTokenBudget != nil &&
+			usage != nil && usage.Input == 0 && usage.Output == 0 &&
+			len(msg.Parts) == 0 {
+			p.mu.Lock()
+			p.thinkingBudgetDisabled = true
+			p.mu.Unlock()
+			req.ThinkingTokenBudget = nil
+			slog.Warn("vLLM returned empty response with thinking_token_budget; retrying without",
+				"sessionID", p.config.SessionID, "model", req.Model)
+			lastErr = fmt.Errorf("empty response with thinking_token_budget")
+			continue
+		}
+
 		return msg, usage, nil
 	}
 
