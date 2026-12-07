@@ -31,8 +31,9 @@ export function getConfig() {
 function resolveToken() {
   if (process.env.TINYCODE_WEB_TOKEN) return process.env.TINYCODE_WEB_TOKEN;
   const paths = [
-    join(homedir(), 'Library', 'Application Support', 'tinycode', 'web_token'),
+    join(homedir(), '.local', 'share', 'tinycode', 'web_token'),
     join(homedir(), '.config', 'tinycode', 'web_token'),
+    join(homedir(), 'Library', 'Application Support', 'tinycode', 'web_token'),
   ];
   for (const p of paths) {
     try {
