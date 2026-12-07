@@ -15,8 +15,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bobbyjohnstx/tinycode/internal/agent"
 	"github.com/bobbyjohnstx/tinycode/internal/config"
 	"github.com/bobbyjohnstx/tinycode/internal/mcp"
+	"github.com/bobbyjohnstx/tinycode/internal/permission"
 	"github.com/bobbyjohnstx/tinycode/internal/plugin"
 	"github.com/bobbyjohnstx/tinycode/internal/provider"
 	"github.com/bobbyjohnstx/tinycode/internal/server"
@@ -36,7 +38,7 @@ func runServe() {
 	defer cancel()
 
 	var mcpSvc *mcp.Service
-	if len(cfg.MCP) > 0 {
+	if !flags.safeMode && len(cfg.MCP) > 0 {
 		mcpSvc = mcp.NewService(b)
 		defer mcpSvc.Close()
 		mcpSvc.Configure(ctx, cfg.MCP)
@@ -48,7 +50,18 @@ func runServe() {
 	defer disc.Stop()
 
 	dir, _ := os.Getwd()
-	agentReg := initAgentRegistry(cfg, dir)
+	var agentReg *agent.Registry
+	if flags.safeMode {
+		agentReg = agent.NewRegistry()
+		defaultPerms := permission.Ruleset{
+			{Permission: "*", Pattern: "*", Action: permission.ActionAllow},
+		}
+		if err := agentReg.LoadDefaults(defaultPerms, nil); err != nil {
+			slog.Warn("failed to load default agents", "error", err)
+		}
+	} else {
+		agentReg = initAgentRegistry(cfg, dir)
+	}
 
 	toolReg, permSvc, toolCtx := initTooling(b, dir, db.DB, cfg)
 	permSvc.SetHasResponder(true)
@@ -61,7 +74,9 @@ func runServe() {
 
 	pluginMgr := plugin.NewManager(slog.Default())
 	defer pluginMgr.Shutdown()
-	loadConfigPlugins(pluginMgr, toolReg, cfg, dir)
+	if !flags.safeMode {
+		loadConfigPlugins(pluginMgr, toolReg, cfg, dir)
+	}
 	hookTrustStore := plugin.NewHookTrustStore(config.DataDir())
 	shellRunner := plugin.NewShellHookRunner(cfg.Hooks, slog.Default())
 	shellRunner.WithTrust(hookTrustStore, dir)
@@ -127,7 +142,7 @@ func runWeb() {
 	defer cancel()
 
 	var mcpSvc *mcp.Service
-	if len(cfg.MCP) > 0 {
+	if !flags.safeMode && len(cfg.MCP) > 0 {
 		mcpSvc = mcp.NewService(b)
 		defer mcpSvc.Close()
 		mcpSvc.Configure(ctx, cfg.MCP)
@@ -139,7 +154,18 @@ func runWeb() {
 	defer disc.Stop()
 
 	dir, _ := os.Getwd()
-	agentReg := initAgentRegistry(cfg, dir)
+	var agentReg *agent.Registry
+	if flags.safeMode {
+		agentReg = agent.NewRegistry()
+		defaultPerms := permission.Ruleset{
+			{Permission: "*", Pattern: "*", Action: permission.ActionAllow},
+		}
+		if err := agentReg.LoadDefaults(defaultPerms, nil); err != nil {
+			slog.Warn("failed to load default agents", "error", err)
+		}
+	} else {
+		agentReg = initAgentRegistry(cfg, dir)
+	}
 
 	toolReg, permSvc, toolCtx := initTooling(b, dir, db.DB, cfg)
 	permSvc.SetHasResponder(true)
@@ -152,7 +178,9 @@ func runWeb() {
 
 	pluginMgr := plugin.NewManager(slog.Default())
 	defer pluginMgr.Shutdown()
-	loadConfigPlugins(pluginMgr, toolReg, cfg, dir)
+	if !flags.safeMode {
+		loadConfigPlugins(pluginMgr, toolReg, cfg, dir)
+	}
 	hookTrustStoreWeb := plugin.NewHookTrustStore(config.DataDir())
 	shellRunner := plugin.NewShellHookRunner(cfg.Hooks, slog.Default())
 	shellRunner.WithTrust(hookTrustStoreWeb, dir)

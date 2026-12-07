@@ -31,9 +31,25 @@ var (
 	hookTimeout       = 5 * time.Second
 	toolCallTimeout   = 30 * time.Second
 	killTimeout       = 3 * time.Second
+	maxToolTimeout    = 120 * time.Second        // upper bound for per-tool timeout
 	maxOutputSize     = int64(10 * 1024 * 1024) // 10MB — cap plugin stdout to prevent OOM
 	maxRPCTimeouts    = 3                       // consecutive timeouts before treating process as wedged
 )
+
+// resolveToolTimeout returns the effective timeout for a tool call.
+// nil or non-positive values fall back to toolCallTimeout (30s).
+// Values exceeding maxToolTimeout (120s) are capped with a warning.
+func resolveToolTimeout(manifest pkgplugin.ToolManifest) time.Duration {
+	if manifest.Timeout == nil || *manifest.Timeout <= 0 {
+		return toolCallTimeout
+	}
+	d := time.Duration(*manifest.Timeout) * time.Second
+	if d > maxToolTimeout {
+		slog.Warn("plugin tool timeout exceeds maximum, capping", "tool", manifest.Name, "requested", d, "max", maxToolTimeout)
+		return maxToolTimeout
+	}
+	return d
+}
 
 // PluginInfo describes a loaded plugin.
 type PluginInfo struct {
@@ -621,7 +637,7 @@ func (m *Manager) Tools() []ToolManifest {
 // Transport/RPC failures return a Go error. Tool-level failures
 // (ToolCallResult.IsError) return content with isError=true and a nil error
 // so Registry.Execute can surface them as ExecuteResult.IsError.
-func (m *Manager) CallTool(pluginID, toolName string, args json.RawMessage, sessionID string) (content string, isError bool, err error) {
+func (m *Manager) CallTool(pluginID, toolName string, args json.RawMessage, sessionID string, timeout time.Duration) (content string, isError bool, err error) {
 	m.mu.RLock()
 	proc, ok := m.plugins[pluginID]
 	dir := m.directory
@@ -638,7 +654,7 @@ func (m *Manager) CallTool(pluginID, toolName string, args json.RawMessage, sess
 			SessionID: sessionID,
 			Directory: dir,
 		},
-	}, toolCallTimeout)
+	}, timeout)
 	if err != nil {
 		return "", false, err
 	}
@@ -670,6 +686,7 @@ func (m *Manager) registerPluginTools(proc *pluginProcess) {
 		tm := tm
 		toolID := fmt.Sprintf("plugin__%s__%s", pluginName, tm.Name)
 		toolName := tm.Name
+		resolvedTimeout := resolveToolTimeout(tm)
 		params := tm.InputSchema
 		if params == nil {
 			params = map[string]any{
@@ -687,7 +704,7 @@ func (m *Manager) registerPluginTools(proc *pluginProcess) {
 			Parameters:  params,
 			Permission:  perm,
 			Execute: func(ctx context.Context, tc *tool.Context, args json.RawMessage) (*tool.ExecuteResult, error) {
-				content, isErr, callErr := m.CallTool(pluginID, toolName, args, tc.SessionID)
+				content, isErr, callErr := m.CallTool(pluginID, toolName, args, tc.SessionID, resolvedTimeout)
 				if callErr != nil {
 					return &tool.ExecuteResult{Output: callErr.Error(), IsError: true}, nil
 				}

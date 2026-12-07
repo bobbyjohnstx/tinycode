@@ -469,7 +469,7 @@ func TestCallTool_TimeoutDoesNotKillProcess(t *testing.T) {
 	}
 	defer mgr.Shutdown()
 
-	_, _, err = mgr.CallTool(info.ID, "greet", json.RawMessage(`{}`), "sess1")
+	_, _, err = mgr.CallTool(info.ID, "greet", json.RawMessage(`{}`), "sess1", toolCallTimeout)
 	if err == nil || !strings.Contains(err.Error(), "timeout") {
 		t.Fatalf("expected timeout error, got %v", err)
 	}
@@ -492,7 +492,7 @@ func TestCallTool_TimeoutDoesNotKillProcess(t *testing.T) {
 		}
 	}
 
-	content, _, err := mgr.CallTool(info.ID, "greet", json.RawMessage(`{"name":"world"}`), "sess1")
+	content, _, err := mgr.CallTool(info.ID, "greet", json.RawMessage(`{"name":"world"}`), "sess1", toolCallTimeout)
 	if err != nil {
 		t.Fatalf("second CallTool after timeout: %v", err)
 	}
@@ -728,7 +728,7 @@ func TestCallTool_ToolLevelError(t *testing.T) {
 	}
 	defer mgr.Shutdown()
 
-	content, isError, err := mgr.CallTool(info.ID, "greet", json.RawMessage(`{}`), "sess1")
+	content, isError, err := mgr.CallTool(info.ID, "greet", json.RawMessage(`{}`), "sess1", toolCallTimeout)
 	if err != nil {
 		t.Fatalf("CallTool: %v", err)
 	}
@@ -751,7 +751,7 @@ func TestLoad_StdoutPollution_StillSucceeds(t *testing.T) {
 	}
 	defer mgr.Shutdown()
 
-	content, isErr, err := mgr.CallTool(info.ID, "greet", json.RawMessage(`{"name":"world"}`), "sess1")
+	content, isErr, err := mgr.CallTool(info.ID, "greet", json.RawMessage(`{"name":"world"}`), "sess1", toolCallTimeout)
 	if err != nil {
 		t.Fatalf("CallTool with stdout pollution: %v", err)
 	}
@@ -1061,5 +1061,31 @@ func TestLoad_StderrLogOpenFailDiscards(t *testing.T) {
 	defer mgr.Shutdown()
 	if info == nil {
 		t.Fatal("expected plugin info")
+	}
+}
+
+func TestResolveToolTimeout(t *testing.T) {
+	intPtr := func(v int) *int { return &v }
+
+	tests := []struct {
+		name    string
+		timeout *int
+		want    time.Duration
+	}{
+		{"nil returns default", nil, 30 * time.Second},
+		{"zero returns default", intPtr(0), 30 * time.Second},
+		{"negative returns default", intPtr(-1), 30 * time.Second},
+		{"60s returns 60s", intPtr(60), 60 * time.Second},
+		{"500s capped at 120s", intPtr(500), 120 * time.Second},
+		{"120s returns 120s", intPtr(120), 120 * time.Second},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := pkgplugin.ToolManifest{Name: "test", Timeout: tt.timeout}
+			got := resolveToolTimeout(m)
+			if got != tt.want {
+				t.Errorf("resolveToolTimeout(%v) = %v, want %v", tt.timeout, got, tt.want)
+			}
+		})
 	}
 }

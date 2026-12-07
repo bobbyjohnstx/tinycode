@@ -355,3 +355,132 @@ func TestDeadlockStressPublishUnsubscribe(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestIsDurable(t *testing.T) {
+	for _, et := range []string{"session.error", "session.status", "subagent.completed"} {
+		if !IsDurable(et) {
+			t.Errorf("IsDurable(%q) = false, want true", et)
+		}
+	}
+	if IsDurable("message.part.updated") {
+		t.Error("IsDurable(message.part.updated) should be false")
+	}
+}
+
+func TestBus_DurableEventNotDropped(t *testing.T) {
+	b := New()
+	defer b.Close()
+
+	// Use a tiny buffer so we can fill it easily.
+	ch := make(chan Event, 4)
+	sub := &Subscription{C: ch, ch: ch, bus: b, typ: "*"}
+	b.mu.Lock()
+	b.wildcard = append(b.wildcard, sub)
+	b.mu.Unlock()
+	defer sub.Unsubscribe()
+
+	// Fill buffer with non-durable events.
+	for i := 0; i < 4; i++ {
+		ch <- Event{Type: "filler", Properties: i}
+	}
+
+	// Publish a durable event — it should survive.
+	b.send(sub, Event{Type: "session.status", Properties: "busy"})
+
+	// Drain and check: session.status must be present.
+	var found bool
+	for i := 0; i < 4; i++ {
+		select {
+		case evt := <-ch:
+			if evt.Type == "session.status" {
+				found = true
+			}
+		default:
+		}
+	}
+	if !found {
+		t.Error("durable event session.status was dropped; expected it to survive")
+	}
+	if b.Drops() == 0 {
+		t.Error("expected at least one drop (non-durable filler)")
+	}
+}
+
+func TestBus_DurableDropsOldestDurableWhenFull(t *testing.T) {
+	b := New()
+	defer b.Close()
+
+	ch := make(chan Event, 2)
+	sub := &Subscription{C: ch, ch: ch, bus: b, typ: "*"}
+	b.mu.Lock()
+	b.wildcard = append(b.wildcard, sub)
+	b.mu.Unlock()
+	defer sub.Unsubscribe()
+
+	// Fill buffer with durable events.
+	ch <- Event{Type: "session.status", Properties: "first"}
+	ch <- Event{Type: "session.error", Properties: "second"}
+
+	// Send another durable event — oldest durable should be dropped.
+	b.send(sub, Event{Type: "session.status", Properties: "third"})
+
+	if b.DurableDrops() != 1 {
+		t.Errorf("DurableDrops() = %d, want 1", b.DurableDrops())
+	}
+
+	// Remaining events should be the two most recent durables.
+	var types []string
+	for i := 0; i < 2; i++ {
+		select {
+		case evt := <-ch:
+			types = append(types, evt.Type)
+		default:
+		}
+	}
+	if len(types) != 2 {
+		t.Fatalf("expected 2 events in buffer, got %d", len(types))
+	}
+}
+
+func TestBus_NonDurableDroppedWhenBufferFullOfDurables(t *testing.T) {
+	b := New()
+	defer b.Close()
+
+	ch := make(chan Event, 2)
+	sub := &Subscription{C: ch, ch: ch, bus: b, typ: "*"}
+	b.mu.Lock()
+	b.wildcard = append(b.wildcard, sub)
+	b.mu.Unlock()
+	defer sub.Unsubscribe()
+
+	// Fill with durables.
+	ch <- Event{Type: "session.status", Properties: "a"}
+	ch <- Event{Type: "session.error", Properties: "b"}
+
+	dropsBefore := b.Drops()
+
+	// Non-durable event should be dropped (durables win).
+	b.send(sub, Event{Type: "filler", Properties: "c"})
+
+	if b.Drops() != dropsBefore+1 {
+		t.Errorf("expected drop count to increase by 1, got %d -> %d", dropsBefore, b.Drops())
+	}
+	if b.DurableDrops() != 0 {
+		t.Errorf("DurableDrops() = %d, want 0 (non-durable was dropped)", b.DurableDrops())
+	}
+
+	// Buffer should still have only the original durables.
+	var count int
+	for {
+		select {
+		case <-ch:
+			count++
+		default:
+			goto done
+		}
+	}
+done:
+	if count != 2 {
+		t.Errorf("expected 2 events in buffer, got %d", count)
+	}
+}

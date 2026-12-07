@@ -48,6 +48,7 @@ type ToolManifest struct {
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"inputSchema,omitempty"`
 	Permission  string         `json:"permission,omitempty"`
+	Timeout     *int           `json:"timeout,omitempty"` // seconds; nil = default (30s), capped at 120s
 }
 
 // ToolCallParams is sent by the server to invoke a plugin tool.

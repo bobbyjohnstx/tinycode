@@ -9,12 +9,14 @@ on:
       - 'go.sum'
       - 'Makefile'
       - '.github/workflows/go-ci.yml'
+      - 'packages/**'
   push:
     branches: [main]
     paths:
       - '**.go'
       - 'go.mod'
       - 'go.sum'
+      - 'packages/**'
 
 permissions:
   contents: read
@@ -93,3 +95,25 @@ jobs:
           if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
           go build -ldflags "-s -w -X main.version=ci -X main.commit=${{ github.sha }}" \
             -o dist/tinycode-${GOOS}-${GOARCH}${EXT} ./cmd/tinycode/
+
+  embed-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install web dependencies
+        run: ./script/vendor-deps.sh
+
+      - name: Build and embed web app
+        run: make embed-webapp
+
+      - name: Check for drift
+        run: git diff --exit-code internal/static/dist/

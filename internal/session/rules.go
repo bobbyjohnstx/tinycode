@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -93,7 +94,11 @@ func scanRulesDir(dir, projectDir string) []RuleFile {
 
 		// Parse paths globs from frontmatter.
 		if fm != nil {
-			rule.Globs = parsePathsGlobs(fm)
+			globs, globErrs := parsePathsGlobs(fm)
+			for _, e := range globErrs {
+				slog.Warn("invalid glob in rule file", "path", path, "error", e)
+			}
+			rule.Globs = globs
 		}
 
 		rules = append(rules, rule)
@@ -104,20 +109,34 @@ func scanRulesDir(dir, projectDir string) []RuleFile {
 
 // parsePathsGlobs extracts glob patterns from the frontmatter "paths" field.
 // Supports both a list ([]string) and a single string value.
-func parsePathsGlobs(fm map[string]any) []string {
+// Returns valid globs and any validation errors for rejected patterns.
+func parsePathsGlobs(fm map[string]any) ([]string, []error) {
 	val, ok := fm["paths"]
 	if !ok {
-		return nil
+		return nil, nil
 	}
 
+	var raw []string
 	switch v := val.(type) {
 	case []string:
-		return v
+		raw = v
 	case string:
 		if v == "" {
-			return nil
+			return nil, nil
 		}
-		return []string{v}
+		raw = []string{v}
+	default:
+		return nil, nil
 	}
-	return nil
+
+	var valid []string
+	var errs []error
+	for _, glob := range raw {
+		if strings.Contains(glob, "**") {
+			errs = append(errs, fmt.Errorf("unsupported glob pattern %q: ** is not supported by filepath.Match; use * instead", glob))
+			continue
+		}
+		valid = append(valid, glob)
+	}
+	return valid, errs
 }

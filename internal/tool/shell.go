@@ -367,7 +367,8 @@ func executeShell(ctx context.Context, tc *Context, rawArgs json.RawMessage) (*E
 		return &ExecuteResult{Output: fmt.Sprintf("stdin pipe: %v", pipeErr), IsError: true}, nil
 	}
 
-	slog.Info("shell exec", "command", args.Command, "dir", workdir, "timeout", timeout)
+	slog.Info("shell exec", "command", truncateCommand(args.Command, 200), "dir", workdir, "timeout", timeout)
+	slog.Debug("shell exec full command", "command", args.Command)
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		cancel()
@@ -470,20 +471,20 @@ func promoteToBackground(tc *Context, cmd *exec.Cmd, cancel context.CancelFunc, 
 	if tc.MonitorManager != nil {
 		monID, err := tc.MonitorManager.Adopt(cmd, cancel, stdinPipe, rb, done, command)
 		if err == nil {
-			slog.Info("shell promoted to background", "command", command, "timeout", timeout, "monitorID", monID)
+			slog.Info("shell promoted to background", "command", truncateCommand(command, 200), "timeout", timeout, "monitorID", monID)
 			msg := fmt.Sprintf("Command promoted to background after %v (ID: %s)\nOutput will be delivered at the next turn boundary.", timeout, monID)
 			if partial != "" {
 				msg += "\nPartial output:\n" + partial
 			}
 			return &ExecuteResult{Output: msg}, nil
 		}
-		slog.Warn("shell promote failed, killing process", "command", command, "error", err)
+		slog.Warn("shell promote failed, killing process", "command", truncateCommand(command, 200), "error", err)
 	}
 
 	// Promotion failed — fall back to killing the process.
 	cancel()
 	<-done
-	slog.Warn("shell timeout", "command", command, "timeout", timeout, "elapsed", elapsed)
+	slog.Warn("shell timeout", "command", truncateCommand(command, 200), "timeout", timeout, "elapsed", elapsed)
 	return &ExecuteResult{
 		Output:  fmt.Sprintf("Command timed out after %v\n%s", timeout, partial),
 		IsError: true,
@@ -512,12 +513,12 @@ func formatShellOutput(command string, cmd *exec.Cmd, stdout, stderr *LimitedWri
 
 	if cmd.ProcessState != nil && !cmd.ProcessState.Success() {
 		exitErr := fmt.Sprintf("exit status %d", cmd.ProcessState.ExitCode())
-		slog.Warn("shell error", "command", command, "elapsed", elapsed, "error", exitErr, "stderrLen", stderr.Len())
+		slog.Warn("shell error", "command", truncateCommand(command, 200), "elapsed", elapsed, "error", exitErr, "stderrLen", stderr.Len())
 		exitMsg := fmt.Sprintf("Command exited with error: %s\n%s", exitErr, output.String())
 		return &ExecuteResult{Output: exitMsg, IsError: true}, nil
 	}
 
-	slog.Info("shell done", "command", command, "elapsed", elapsed, "stdoutLen", stdout.Len(), "stderrLen", stderr.Len())
+	slog.Info("shell done", "command", truncateCommand(command, 200), "elapsed", elapsed, "stdoutLen", stdout.Len(), "stderrLen", stderr.Len())
 	return &ExecuteResult{Output: output.String()}, nil
 }
 
@@ -586,6 +587,15 @@ func ClassifyMutation(command string) (isMutation bool, paths []string) {
 func IsMutation(command string) bool {
 	mut, _ := ClassifyMutation(command)
 	return mut
+}
+
+// truncateCommand returns the first maxLen characters of cmd followed by "..."
+// if the command exceeds maxLen. Used to limit log verbosity at Info/Warn level.
+func truncateCommand(cmd string, maxLen int) string {
+	if len(cmd) <= maxLen {
+		return cmd
+	}
+	return cmd[:maxLen] + "..."
 }
 
 // gateSecretAccess asks before a command that names a secret file.

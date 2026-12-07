@@ -1130,3 +1130,26 @@ func TestShellMutation_NilWritableRoots_NoCheck(t *testing.T) {
 		t.Errorf("nil WritableRoots should skip check, got: %s", result.Output)
 	}
 }
+
+func TestTruncateCommand(t *testing.T) {
+	tests := []struct {
+		name   string
+		cmd    string
+		maxLen int
+		want   string
+	}{
+		{"empty", "", 200, ""},
+		{"under limit", "echo hello", 200, "echo hello"},
+		{"at limit", strings.Repeat("x", 200), 200, strings.Repeat("x", 200)},
+		{"over limit", strings.Repeat("x", 250), 200, strings.Repeat("x", 200) + "..."},
+		{"multi-line", "line1\nline2\nline3", 10, "line1\nline" + "..."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := truncateCommand(tt.cmd, tt.maxLen)
+			if got != tt.want {
+				t.Errorf("truncateCommand(%q, %d) = %q, want %q", tt.cmd, tt.maxLen, got, tt.want)
+			}
+		})
+	}
+}

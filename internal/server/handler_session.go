@@ -299,6 +299,11 @@ func (s *Server) handleSessionPrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.GoalActive {
+		respondError(w, http.StatusBadRequest, "goalActive is only supported in TUI mode")
+		return
+	}
+
 	// Resolve model and agent from session store when not provided
 	if body.Model == nil || body.Agent == "" {
 		store := s.sessionStore()
@@ -379,6 +384,11 @@ func (s *Server) handleSessionPromptAsync(w http.ResponseWriter, r *http.Request
 	}
 	if err := decodeJSON(w, r, &body); err != nil {
 		respondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	if body.GoalActive {
+		respondError(w, http.StatusBadRequest, "goalActive is only supported in TUI mode")
 		return
 	}
 

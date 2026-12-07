@@ -815,3 +815,35 @@ func TestConfigModelResolution_EmptyModelStaysEmpty(t *testing.T) {
 	// cfg.Model will be "". The handler skips resolution when model is empty.
 	// We just verify the endpoint succeeds.
 }
+
+func TestHandleSessionPrompt_RejectsGoalActive(t *testing.T) {
+	h := newTestHarness(t, nil)
+	sessionID := h.createSession("Goal Test", "build")
+
+	body := `{"goalActive":true,"parts":[{"type":"text","text":"hello"}]}`
+	resp, err := http.Post(h.baseURL()+"/session/"+sessionID+"/message", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("prompt request: %v", err)
+	}
+	resp.Body.Close()
+
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for goalActive, got %d", resp.StatusCode)
+	}
+}
+
+func TestHandleSessionPromptAsync_RejectsGoalActive(t *testing.T) {
+	h := newTestHarness(t, nil)
+	sessionID := h.createSession("Goal Async Test", "build")
+
+	body := `{"goalActive":true,"parts":[{"type":"text","text":"hello"}]}`
+	resp, err := http.Post(h.baseURL()+"/session/"+sessionID+"/prompt_async", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("prompt async request: %v", err)
+	}
+	resp.Body.Close()
+
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for goalActive, got %d", resp.StatusCode)
+	}
+}

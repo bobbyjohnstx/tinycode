@@ -67,6 +67,13 @@ func TestPrintOpsConsoleURL_EmptyToken(t *testing.T) {
 	}
 }
 
+func TestServe_SafeMode_FlagParsed(t *testing.T) {
+	flags := parseCommonFlags("serve", []string{"--safe-mode"})
+	if !flags.safeMode {
+		t.Fatal("expected safeMode=true after --safe-mode flag")
+	}
+}
+
 func TestResolveServeAuthToken(t *testing.T) {
 	t.Run("NO_AUTH on localhost", func(t *testing.T) {
 		t.Setenv("TINYCODE_NO_AUTH", "1")

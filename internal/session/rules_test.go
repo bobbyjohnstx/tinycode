@@ -245,3 +245,79 @@ func TestDiscoverRules_MultiplePathGlobs(t *testing.T) {
 		t.Errorf("expected 2 globs, got %v", rules[0].Globs)
 	}
 }
+
+func TestParsePathsGlobs_RejectsDoublestar(t *testing.T) {
+	tests := []struct {
+		name      string
+		paths     any
+		wantGlobs []string
+		wantErrs  int
+	}{
+		{
+			name:      "doublestar rejected",
+			paths:     []string{"**/*.go"},
+			wantGlobs: nil,
+			wantErrs:  1,
+		},
+		{
+			name:      "valid glob accepted",
+			paths:     []string{"*.go"},
+			wantGlobs: []string{"*.go"},
+			wantErrs:  0,
+		},
+		{
+			name:      "mixed valid and doublestar",
+			paths:     []string{"src/**", "*.md"},
+			wantGlobs: []string{"*.md"},
+			wantErrs:  1,
+		},
+		{
+			name:      "no paths",
+			paths:     nil,
+			wantGlobs: nil,
+			wantErrs:  0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fm := map[string]any{}
+			if tt.paths != nil {
+				fm["paths"] = tt.paths
+			}
+			globs, errs := parsePathsGlobs(fm)
+			if len(errs) != tt.wantErrs {
+				t.Errorf("got %d errors, want %d: %v", len(errs), tt.wantErrs, errs)
+			}
+			if len(globs) != len(tt.wantGlobs) {
+				t.Errorf("got globs %v, want %v", globs, tt.wantGlobs)
+			} else {
+				for i, g := range globs {
+					if g != tt.wantGlobs[i] {
+						t.Errorf("glob[%d] = %q, want %q", i, g, tt.wantGlobs[i])
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestDiscoverRules_DoublestarGlobStripped(t *testing.T) {
+	dir := t.TempDir()
+	rulesDir := filepath.Join(dir, ".tinycode", "rules")
+	if err := os.MkdirAll(rulesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	content := "---\npaths:\n  - \"**/*.go\"\n---\nBody."
+	if err := os.WriteFile(filepath.Join(rulesDir, "bad.md"), []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	rules := DiscoverRules(dir, "")
+
+	if len(rules) != 1 {
+		t.Fatalf("expected 1 rule (kept with stripped glob), got %d", len(rules))
+	}
+	if len(rules[0].Globs) != 0 {
+		t.Errorf("expected 0 valid globs after stripping **, got %v", rules[0].Globs)
+	}
+}

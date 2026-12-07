@@ -13,6 +13,19 @@ const (
 	historySize     = 256
 )
 
+// durableEvents lists event types that survive buffer backpressure.
+// Non-durable events are dropped before durable ones when the buffer is full.
+var durableEvents = map[string]bool{
+	"session.error":      true,
+	"session.status":     true,
+	"subagent.completed": true,
+}
+
+// IsDurable reports whether the event type survives buffer backpressure.
+func IsDurable(eventType string) bool {
+	return durableEvents[eventType]
+}
+
 type Event struct {
 	ID         string
 	Type       string
@@ -52,7 +65,8 @@ type Bus struct {
 	wildcard []*Subscription
 	typed    map[string][]*Subscription
 	closed   bool
-	drops    atomic.Uint64
+	drops        atomic.Uint64
+	durableDrops atomic.Uint64
 
 	ringMu  sync.Mutex
 	ring    [historySize]Event
@@ -69,6 +83,12 @@ func New() *Bus {
 // Drops returns the number of events dropped by sliding-buffer backpressure.
 func (b *Bus) Drops() uint64 {
 	return b.drops.Load()
+}
+
+// DurableDrops returns the number of durable events dropped because the buffer
+// was full of only durable events and a new durable event needed space.
+func (b *Bus) DurableDrops() uint64 {
+	return b.durableDrops.Load()
 }
 
 func (b *Bus) Publish(eventType string, properties any) string {
@@ -150,8 +170,10 @@ func (b *Bus) recordHistory(evt Event) {
 	}
 }
 
-// send delivers evt to sub using a sliding buffer: when full, drop oldest
-// until the newest event can be enqueued. Never holds bus.mu.
+// send delivers evt to sub using a sliding buffer. When the buffer is full,
+// non-durable events are dropped before durable ones. If only durable events
+// remain and the incoming event is non-durable, the incoming event is dropped.
+// If both are durable, the oldest durable is dropped. Never blocks.
 func (b *Bus) send(sub *Subscription, evt Event) {
 	sub.mu.Lock()
 	defer sub.mu.Unlock()
@@ -164,12 +186,19 @@ func (b *Bus) send(sub *Subscription, evt Event) {
 	default:
 	}
 
-	// Buffer full: drop oldest and retry until newest is enqueued.
+	incoming := IsDurable(evt.Type)
+
+	// Buffer full: try to drop a non-durable event to make room.
 	for {
 		select {
-		case <-sub.ch:
+		case old := <-sub.ch:
+			if IsDurable(old.Type) {
+				// Put the durable event back; fall through to durableFull.
+				sub.ch <- old
+				goto durableFull
+			}
 			b.drops.Add(1)
-			slog.Debug("bus dropped event (buffer full)", "subscription", sub.typ, "drops", b.drops.Load())
+			slog.Debug("bus dropped event (buffer full)", "subscription", sub.typ, "type", old.Type, "drops", b.drops.Load())
 		default:
 		}
 		select {
@@ -179,8 +208,31 @@ func (b *Bus) send(sub *Subscription, evt Event) {
 			if sub.closed {
 				return
 			}
-			// Concurrent consumer drained between drop and send, or buffer
-			// filled again; loop and retry.
+		}
+	}
+
+durableFull:
+	// Buffer contains only durable events (or is contended).
+	if !incoming {
+		// Drop the non-durable incoming event — durables win.
+		b.drops.Add(1)
+		slog.Debug("bus dropped non-durable event (durable buffer full)", "subscription", sub.typ, "type", evt.Type)
+		return
+	}
+	// Incoming is durable too — drop oldest durable to make room.
+	select {
+	case <-sub.ch:
+		b.durableDrops.Add(1)
+		b.drops.Add(1)
+		slog.Debug("bus dropped oldest durable event", "subscription", sub.typ, "drops", b.drops.Load())
+	default:
+	}
+	select {
+	case sub.ch <- evt:
+		return
+	default:
+		if sub.closed {
+			return
 		}
 	}
 }
