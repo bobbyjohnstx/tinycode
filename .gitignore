@@ -60,3 +60,4 @@ mock-llm
 script/benchmark-pass2.sh
 script/benchmark-simple-prompt.sh
 script/benchmark-combined.sh
+skills/
