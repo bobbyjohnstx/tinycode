@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## [2.10.2] - 2026-12-07
+
+### Security
+- Shell mutations checked against writable roots — commands that write outside allowed directories now trigger permission prompts (#989)
+- Shell commands truncated to 200 chars in log output to prevent secret leakage (#1003)
+
+### Features
+- Per-tool plugin timeout via ToolManifest.Timeout field, capped at 120s (#996)
+- Durable bus events (session.error, session.status, subagent.completed) survive buffer pressure (#995)
+- CI job detects stale embedded web app assets (#1002)
+
+### Fixes
+- Agent steps no longer drives auto-continue — reverted to match design contract; use experimental.auto_continue config for opt-in (#991)
+- Session-scoped tool context (Notepad, ReadFiles, Findings, WritableRoots) isolated per session in serve mode (#990)
+- Config parse failures are fatal at startup instead of silently using empty config (#993)
+- compaction.auto false now honored — proactive compaction skipped when disabled (#997)
+- serve and web modes honor --safe-mode, skipping MCP, plugins, and user agents (#994)
+- goalActive rejected with HTTP 400 from API handlers — goal mode is TUI-only (#1001)
+- Globs containing ** rejected at rule load time with warning (#1007)
+- vLLM thinking_token_budget retry on empty 200 response — rescues Granite 8B models on MAAS (#thinking-budget)
+- vLLM provider carries config apiKey and checks MAAS_API_KEY env var (#apikey)
+- SDK Pty and Share types removed from openapi.json — routes were never implemented (#998)
+- Rewind warning now includes write/edit/apply_patch paths alongside shell mutations (#1008)
+- skills.urls config emits warning when set but not implemented (#1006)
+- Unused ProcessorConfig.MaxSubagents field removed (#1004)
+- Web e2e token lookup checks XDG data dir first
+
+### Docs
+- Config paths documented accurately: global 3-name fallback vs project 2-name (#992)
+- Benchmark guide points to script/benchmark-models.sh (#999)
+- F2/Shift+F2 marked as planned/not implemented in spec (#1000)
+- Privacy section updated — localhost probing documented (#1005)
+- MCP auth documented as Bearer token + {env:VAR} only (#1009)
+- Platform limits (Windows WSL2, container requirements) noted in install docs (#1010)
+
 ## [2.10.1] - 2026-11-30
 
 ### Features
