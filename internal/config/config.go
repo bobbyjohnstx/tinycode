@@ -417,6 +417,10 @@ func Load(directory string) (*Info, error) {
 		result.Share = "disabled"
 	}
 
+	if result.Skills != nil && len(result.Skills.URLs) > 0 {
+		slog.Warn("skills.urls is configured but remote skill loading is not implemented")
+	}
+
 	return result, nil
 }
 

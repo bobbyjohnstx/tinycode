@@ -30,31 +30,23 @@ Each file goes through:
 
 Source: `paths.go`
 
-### Config Directories
+### Config Directory
 
-`configDirs()` returns directories in priority order:
-
-| Platform | Directories (in order) |
-|----------|----------------------|
-| macOS | `~/Library/Application Support/tinycode/`, `~/.config/tinycode/` |
-| Linux | `~/.config/tinycode/` |
+`configDirs()` returns the config directory. The default is `~/.config/tinycode/` on all platforms (including macOS).
 
 Overrides:
 - `TINYCODE_CONFIG_DIR` -- if set, used as the sole config directory
-- `XDG_CONFIG_HOME` -- if set, `$XDG_CONFIG_HOME/tinycode/` replaces the defaults
+- `XDG_CONFIG_HOME` -- if set, `$XDG_CONFIG_HOME/tinycode/` replaces the default
 
-The macOS dual-path exists for backward compatibility with the TypeScript tinycode, which uses `~/.config/`.
+The binary does not read `~/Library/Application Support/tinycode/`.
 
 ### Data Directory
 
-`DataDir()` returns the data storage directory:
-
-| Platform | Default |
-|----------|---------|
-| macOS | `~/Library/Application Support/tinycode/` |
-| Linux | `~/.local/share/tinycode/` |
+`DataDir()` returns the data storage directory. The default is `~/.local/share/tinycode/` on all platforms (including macOS).
 
 Overrides: `TINYCODE_DATA_DIR`, `XDG_DATA_HOME`
+
+The binary does not read `~/Library/Application Support/tinycode/`.
 
 ### Global Config File
 

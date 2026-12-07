@@ -54,7 +54,7 @@ A reactive terminal interface built with [bubbletea](https://github.com/charmbra
 | `Shift+Enter` / `Alt+Enter` | Insert newline in prompt |
 | `Escape` | Interrupt current session |
 | `Tab` / `Shift+Tab` | Cycle to next/previous agent |
-| `F2` / `Shift+F2` | Cycle to next/previous recent model |
+| `F2` / `Shift+F2` | Cycle to next/previous recent model (**planned, not implemented**) |
 | `PgUp` / `PgDown` | Scroll chat history |
 | `T` | Toggle all thought blocks |
 | `<leader>b` | Toggle session tree sidebar |

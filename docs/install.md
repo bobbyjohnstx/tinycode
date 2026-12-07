@@ -12,7 +12,9 @@ Downloads the latest GitHub release for your platform and installs to `~/.local/
 curl -fsSL https://raw.githubusercontent.com/bobbyjohnstx/tinycode/main/install.sh | sh
 ```
 
-Supported platforms: macOS and Linux (`amd64` / `arm64`). Override defaults with environment variables:
+Supported platforms: **macOS and Linux** (`amd64` / `arm64`). There is no native Windows binary --- bubbletea requires a Unix terminal. Use WSL2 on Windows (see [below](#windows-wsl)). Container builds need a writable `~/.local/share/tinycode/` for SQLite and may require `--cap-add=SYS_PTRACE` for shell tool execution.
+
+Override defaults with environment variables:
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -118,13 +120,11 @@ For light terminals: `export GLAMOUR_STYLE=light`.
 
 ## Configuration
 
-Config files are loaded with a 3-name fallback in each directory:
+**Global config:** `~/.config/tinycode/` with a 3-name fallback: `tinycode.jsonc` → `tinycode.json` → `config.json` (first existing file wins).
 
-1. `tinycode.jsonc`
-2. `tinycode.json`
-3. `config.json`
+**Project config:** `tinycode.jsonc` or `tinycode.json` (2 names only, no `config.json`), checked at each directory and under `.tinycode/`, walking up the directory tree (innermost wins).
 
-Global config: `~/.config/tinycode/` (first matching name wins). Project config: `.tinycode/` walking up from the working directory (innermost wins). JSONC comments are supported.
+Override the config directory with `TINYCODE_CONFIG_DIR` or `XDG_CONFIG_HOME`. JSONC comments are supported.
 
 ```jsonc
 // ~/.config/tinycode/tinycode.jsonc

@@ -61,9 +61,9 @@ func isReadOnly(command string) bool {
 	return false
 }
 
-// extractUnrestoredPaths scans messages for bash tool calls and returns
-// paths that may have been written by shell mutations. Commands that are
-// clearly read-only (grep, cat, ls, etc.) are excluded. Unclassifiable
+// extractUnrestoredPaths scans messages for bash and file-tool calls and
+// returns paths that may have been written. Shell commands that are clearly
+// read-only (grep, cat, ls, etc.) are excluded. Unclassifiable shell
 // commands that are not read-only produce an "unknown" entry.
 func extractUnrestoredPaths(messages []session.Message) []string {
 	seen := make(map[string]bool)
@@ -72,31 +72,39 @@ func extractUnrestoredPaths(messages []session.Message) []string {
 	for i := range messages {
 		msg := &messages[i]
 		for _, part := range msg.Parts {
-			if part.Type != session.PartToolCall || part.ToolName != "bash" {
+			if part.Type != session.PartToolCall {
 				continue
 			}
 
-			command := extractCommand(part.ToolArgs)
-			if command == "" {
-				continue
-			}
-
-			if isReadOnly(command) {
-				continue
-			}
-
-			isMut, paths := tool.ClassifyMutation(command)
-			if isMut {
-				for _, p := range paths {
-					if p == "unknown" {
-						hasUnknown = true
-					} else if !seen[p] {
-						seen[p] = true
-					}
+			switch part.ToolName {
+			case "write", "edit", "apply_patch":
+				p := extractFilePath(part.ToolArgs)
+				if p != "" && !seen[p] {
+					seen[p] = true
 				}
-			} else {
-				// Not classified as mutation, not read-only → unknown
-				hasUnknown = true
+			case "bash":
+				command := extractCommand(part.ToolArgs)
+				if command == "" {
+					continue
+				}
+
+				if isReadOnly(command) {
+					continue
+				}
+
+				isMut, paths := tool.ClassifyMutation(command)
+				if isMut {
+					for _, p := range paths {
+						if p == "unknown" {
+							hasUnknown = true
+						} else if !seen[p] {
+							seen[p] = true
+						}
+					}
+				} else {
+					// Not classified as mutation, not read-only → unknown
+					hasUnknown = true
+				}
 			}
 		}
 	}
@@ -110,6 +118,24 @@ func extractUnrestoredPaths(messages []session.Message) []string {
 		result = append(result, "unknown shell changes")
 	}
 	return result
+}
+
+// extractFilePath pulls the "file_path" or "path" field from tool call JSON args.
+func extractFilePath(argsJSON string) string {
+	if argsJSON == "" {
+		return ""
+	}
+	var args struct {
+		FilePath string `json:"file_path"`
+		Path     string `json:"path"`
+	}
+	if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
+		return ""
+	}
+	if args.FilePath != "" {
+		return args.FilePath
+	}
+	return args.Path
 }
 
 // extractCommand pulls the "command" field from bash tool call JSON args.

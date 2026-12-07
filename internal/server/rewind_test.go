@@ -126,7 +126,7 @@ func TestExtractUnrestoredPaths_MixedCommands(t *testing.T) {
 	}
 }
 
-func TestExtractUnrestoredPaths_NonBashToolsIgnored(t *testing.T) {
+func TestExtractUnrestoredPaths_ReadToolIgnored(t *testing.T) {
 	messages := []session.Message{
 		{
 			ID:   "m1",
@@ -135,18 +135,48 @@ func TestExtractUnrestoredPaths_NonBashToolsIgnored(t *testing.T) {
 				session.ToolCallPart("tc1", "read", `{"file_path":"/tmp/x.txt"}`),
 			},
 		},
+	}
+
+	paths := extractUnrestoredPaths(messages)
+	if len(paths) != 0 {
+		t.Errorf("expected empty unrestored for read tool, got %v", paths)
+	}
+}
+
+func TestExtractUnrestoredPaths_FileWriteTools(t *testing.T) {
+	messages := []session.Message{
+		{
+			ID:   "m1",
+			Role: session.RoleAssistant,
+			Parts: []session.Part{
+				session.ToolCallPart("tc1", "write", `{"file_path":"/tmp/y.txt","content":"hello"}`),
+			},
+		},
 		{
 			ID:   "m2",
 			Role: session.RoleAssistant,
 			Parts: []session.Part{
-				session.ToolCallPart("tc2", "write", `{"file_path":"/tmp/y.txt","content":"hello"}`),
+				session.ToolCallPart("tc2", "edit", `{"file_path":"/tmp/z.go","old_string":"a","new_string":"b"}`),
+			},
+		},
+		{
+			ID:   "m3",
+			Role: session.RoleAssistant,
+			Parts: []session.Part{
+				session.ToolCallPart("tc3", "apply_patch", `{"path":"/tmp/p.txt","patch":"..."}`),
 			},
 		},
 	}
 
 	paths := extractUnrestoredPaths(messages)
-	if len(paths) != 0 {
-		t.Errorf("expected empty unrestored for non-bash tools, got %v", paths)
+	if len(paths) != 3 {
+		t.Fatalf("expected 3 paths, got %v", paths)
+	}
+	want := []string{"/tmp/p.txt", "/tmp/y.txt", "/tmp/z.go"}
+	for i, p := range paths {
+		if p != want[i] {
+			t.Errorf("path[%d] = %q, want %q", i, p, want[i])
+		}
 	}
 }
 

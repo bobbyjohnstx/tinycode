@@ -2,72 +2,53 @@
 
 This guide covers everything you need to run the tinycode LLM benchmark on any machine.
 
-## Prerequisites
+There are two benchmarks:
 
-| Dependency | Version | Check |
-|------------|---------|-------|
-| Go | 1.27.1+ | `go version` |
-| Ollama | 0.30+ | `ollama --version` |
-| Git | any | `git --version` |
+1. **`script/benchmark-models.sh`** --- code review benchmark using `tinycode run` in headless mode against a demo project with planted bugs. This is the primary benchmark.
+2. **Legacy Ollama benchmark** --- the in-binary `tinycode benchmark` subcommand was removed. The tasks below document the old fixture-based approach for reference.
 
-Ollama must be running before you start: `ollama serve` (or the Ollama desktop app).
+## `script/benchmark-models.sh` (primary)
 
-## Setup
+Sends a code review prompt to each model via `tinycode run` and scores output against 20 known planted bugs in the `tinycode-demo` project.
 
-```bash
-git clone https://github.com/bobbyjohnstx/tinycode.git
-cd tinycode
-make build
-```
+### Prerequisites
 
-### Pull models
+- tinycode binary built (`make build`)
+- `tinycode-demo` project cloned at `../tinycode-demo` (or set `DEMO_DIR`)
+- VPN connected (for `models.corp.redhat.com`, the default vLLM endpoint)
 
-The benchmark does **not** pull models for you. Pull each model you want to test:
+### Usage
 
 ```bash
-ollama pull qwen3.5:9b
-ollama pull north-mini-code-1.0
-ollama pull gemma4:12b
-ollama pull qwen2.5:latest
-ollama pull llama3.2:latest
-# ... etc
+# All MAAS chat models
+./script/benchmark-models.sh
+
+# Single model
+./script/benchmark-models.sh granite-4-1-8b
+
+# Skip specific models
+./script/benchmark-models.sh --skip model1 model2
+
+# Show progress of running/completed benchmark
+./script/benchmark-models.sh --status
 ```
 
-Verify with `ollama list`. The benchmark checks this list at startup and exits if any requested model is missing.
+### Environment variables
 
-## CLI Usage
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `TIMEOUT` | `300` | Seconds per model |
+| `MAX_ITERATIONS` | `50` | Processor iterations per model |
+| `DEMO_DIR` | `../tinycode-demo` | Path to tinycode-demo project |
+| `RESULTS_DIR` | `./benchmark-results` | Output directory |
+| `BENCHMARK_AGENT` | `code-reviewer` | Agent to use (`code-reviewer`, `security-reviewer`, `build`) |
+| `TINYCODE_VLLM_HOST` | `https://models.corp.redhat.com/oai` | vLLM endpoint |
 
-```bash
-./dist/tinycode benchmark --models "model1,model2" [options]
-```
+Results are written to `$RESULTS_DIR/` as per-model output files.
 
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--models` | **(required)** | Comma-separated Ollama model tags |
-| `--agent` | `build` | Agent persona (`build`, `debugger`, `executor`, etc.) |
-| `--tasks` | `1,2,3,4,5` | Comma-separated task IDs to run |
-| `--runs` | `10` | Runs per model/task combination |
-| `--timeout` | `300` | Timeout in seconds per task |
-| `--help` | — | Print usage |
+## Legacy Ollama benchmark (reference only)
 
-### Examples
-
-```bash
-# Quick smoke test — one model, one task, one run
-./dist/tinycode benchmark --models "qwen3.5:9b" --tasks 2 --runs 1 --timeout 120
-
-# Full suite for a single model
-./dist/tinycode benchmark --models "qwen3.5:9b" --runs 1 --timeout 600
-
-# Compare multiple models
-./dist/tinycode benchmark --models "qwen3.5:9b,gemma4:12b,llama3.1:8b" --runs 1 --timeout 600
-
-# Test with a different agent persona
-./dist/tinycode benchmark --models "qwen3.5:9b" --agent debugger --tasks 5 --runs 3
-
-# Cloud ceiling reference (requires API key in tinycode config)
-./dist/tinycode benchmark --models "anthropic/claude-sonnet-4-20250514" --runs 1
-```
+The `tinycode benchmark` CLI subcommand no longer exists. The fixture-based tasks below document the old approach for anyone porting the methodology.
 
 ## Model Warmup
 

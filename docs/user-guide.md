@@ -640,13 +640,14 @@ Configure compaction behavior in config:
 
 tinycode reads config from multiple locations, merging them in order (later files override earlier ones):
 
-1. **Global config**: `~/.config/tinycode/tinycode.jsonc` (also checks `tinycode.json` and `config.json`)
-2. **Project config**: `tinycode.jsonc` or `tinycode.json` files walking up from the working directory (innermost wins)
-3. **Project dot-directory**: `.tinycode/` directory in the project
+1. **Global config**: `~/.config/tinycode/` with a 3-name fallback: `tinycode.jsonc` → `tinycode.json` → `config.json` (first existing file wins)
+2. **Project config**: `tinycode.jsonc` or `tinycode.json` (2 names only, no `config.json`) at each directory and under `.tinycode/`, walking up from the working directory (innermost wins)
+
+Data is stored under `~/.local/share/tinycode/` on all platforms (override with `TINYCODE_DATA_DIR` or `XDG_DATA_HOME`). The binary does not read `~/Library/Application Support/tinycode/`.
 
 Override the config directory with `TINYCODE_CONFIG_DIR` or `XDG_CONFIG_HOME`.
 
-Config files support JSONC (JSON with comments) and environment variable substitution.
+Config files support JSONC (JSON with comments) and environment variable substitution. Unknown JSON keys are silently ignored (forward compatibility).
 
 ### Example config
 
@@ -973,11 +974,13 @@ The `command` field accepts either a string or an array (`["npx", "-y", "@my/mcp
 
 ### Authentication
 
-Interactive MCP OAuth (browser login) is **parked / unsupported**. Prefer:
+MCP auth is **Bearer token only**, configured via environment variable substitution. Interactive browser OAuth is not supported.
 
-- `tinycode mcp auth NAME --token …` or `--env VAR` (writes an `Authorization` header)
-- Static headers in config, e.g. `"Authorization": "Bearer {env:TOKEN}"`
-- Optional `oauth.access_token` in config (library helpers only; no product OAuth flow)
+- `tinycode mcp auth NAME --token TOKEN` sets `Authorization: Bearer <token>` in the server's headers
+- `tinycode mcp auth NAME --env VAR` sets `Authorization: Bearer {env:VAR}` (resolved at config load)
+- Static headers in config: `"headers": {"Authorization": "Bearer {env:TOKEN}"}`
+
+The `{env:VAR}` syntax is the only substitution form (`$VAR` and `${VAR}` are not expanded). The `oauth` config block exists for static token injection only; there is no interactive OAuth flow.
 
 ### MCP Resources
 
@@ -1513,9 +1516,11 @@ tinycode is designed so your data stays on your machine by default.
 
 Nothing --- unless you configure a cloud provider. When you send a prompt to a cloud provider (OpenRouter, Anthropic, OpenAI, etc.), the current prompt and conversation context are sent to that provider's API endpoint. Local providers (Ollama, LM Studio, vLLM) keep everything on your network.
 
+**Localhost probing:** On startup, tinycode probes localhost for local providers (Ollama at `localhost:11434`, LM Studio at `localhost:1234`) and polls every 30 seconds. These are loopback-only connections. Set `disabled_providers` or `enabled_providers` in config to skip providers you do not use.
+
 **What is not collected:**
 
-No telemetry, no analytics, no crash reports, no usage tracking. No sign-up or account required. The binary makes zero network calls unless you explicitly configure a provider.
+No telemetry, no analytics, no crash reports, no usage tracking. No sign-up or account required. The binary makes no external network calls unless you explicitly configure a cloud provider. All data is stored locally.
 
 Type `/privacy` in the TUI to see this information with your configured providers listed.
 

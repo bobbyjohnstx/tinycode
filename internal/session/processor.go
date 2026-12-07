@@ -19,11 +19,10 @@ const (
 )
 
 type ProcessorConfig struct {
-	SessionID       string
-	Agent           string
-	Model           *provider.Model
-	MaxSubagents    int
-	SystemPrompt    string
+	SessionID    string
+	Agent        string
+	Model        *provider.Model
+	SystemPrompt string
 	Compaction      CompactionConfig
 	AgentPerms      []string
 	DoomThreshold   int
