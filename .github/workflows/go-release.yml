@@ -1,9 +1,16 @@
 name: Go Release
 
+# DISABLED: script/release.sh is the canonical release process.
+# This workflow was rebuilding binaries on CI and overwriting the locally-built
+# assets with --clobber, causing Homebrew checksum mismatches every release.
+# To re-enable, remove the 'if: false' from the job below and ensure it also
+# updates the Homebrew tap checksums after uploading.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g., v2.10.2)"
+        required: true
 
 permissions:
   contents: write
